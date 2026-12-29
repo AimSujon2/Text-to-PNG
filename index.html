@@ -1307,5 +1307,265 @@ $('tabSolve').onclick=()=>setMode('solve');
 })();
 </script>
 <!-- === End Add-on === -->
+<!-- === StudyPulse Batch Static Image to Reel (Random Nature Audio) Add-on === -->
+<div id="sp-reel-addon" style="max-width:720px;margin:20px auto;padding:18px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;font-family:'Noto Sans Bengali',sans-serif;box-shadow:0 4px 14px rgba(15,23,42,0.08);">
+  <h3 style="margin:0 0 12px;color:#0c1f4a;font-size:16px;">সব পেজ এক ক্লিকে রিলস (১১–১৩ সেকেন্ড, রেন্ডম প্রাকৃতিক সাউন্ডসহ)</h3>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+    <div>
+      <label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">সাউন্ড মোড (মিউজিক নয়)</label>
+      <select id="sp-nature-mode" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-family:inherit;">
+        <option value="random" selected>রেন্ডম (প্রতি পেজে আলাদা প্রাকৃতিক সাউন্ড)</option>
+        <option value="all">সব প্রাকৃতিক শব্দ একসাথে</option>
+        <option value="water">পানির স্রোত ও ঝর্ণার শব্দ</option>
+        <option value="wind">বাতাসের শনশন শব্দ</option>
+        <option value="birds">ভোরের পাখির ডাক</option>
+        <option value="custom">নিজের অডিও (হাদিস / ভয়েসওভার)</option>
+        <option value="silent">নীরব (কোনো সাউন্ড নয়)</option>
+      </select>
+    </div>
+    <div>
+      <label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">প্রতি রিলসের সময় (সেকেন্ড)</label>
+      <select id="sp-reel-dur" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-family:inherit;">
+        <option value="11">১১ সেকেন্ড</option>
+        <option value="12" selected>১২ সেকেন্ড</option>
+        <option value="13">১৩ সেকেন্ড</option>
+      </select>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;align-items:center;">
+    <div>
+      <label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">ভলিউম: <span id="sp-vol-label">45%</span></label>
+      <input type="range" id="sp-reel-vol" min="0" max="100" value="45" style="width:100%;" />
+    </div>
+    <div>
+      <label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">নিজের অডিও (ঐচ্ছিক)</label>
+      <input type="file" id="sp-custom-audio" accept="audio/*" style="width:100%;font-size:12px;" />
+    </div>
+  </div>
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+    <button id="sp-record-one-btn" type="button" style="background:#0f766e;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;">
+      ● শুধু এই পেজটি ডাউনলোড
+    </button>
+    <button id="sp-record-all-btn" type="button" style="background:#dc2626;color:#fff;border:none;border-radius:8px;padding:10px 16px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;">
+      ▶ সব পেজ একসাথে ডাউনলোড (রেন্ডম সাউন্ড)
+    </button>
+    <span id="sp-reel-status" style="font-size:13px;font-weight:600;color:#163a7d;"></span>
+  </div>
+</div>
+
+<script>
+(function () {
+  const modeEl = document.getElementById('sp-nature-mode');
+  const durEl = document.getElementById('sp-reel-dur');
+  const volEl = document.getElementById('sp-reel-vol');
+  const volLabel = document.getElementById('sp-vol-label');
+  const fileEl = document.getElementById('sp-custom-audio');
+  const btnOne = document.getElementById('sp-record-one-btn');
+  const btnAll = document.getElementById('sp-record-all-btn');
+  const statusEl = document.getElementById('sp-reel-status');
+
+  let audioCtx = null;
+  let customFile = null;
+
+  const soundNames = {
+    water: 'পানির স্রোত',
+    wind: 'বাতাসের শব্দ',
+    birds: 'পাখির ডাক',
+    all: 'সব প্রাকৃতিক শব্দ',
+    custom: 'কাস্টম অডিও',
+    silent: 'নীরব'
+  };
+
+  volEl.addEventListener('input', () => { volLabel.textContent = volEl.value + '%'; });
+  fileEl.addEventListener('change', (e) => {
+    if (e.target.files[0]) {
+      customFile = e.target.files[0];
+      modeEl.value = 'custom';
+      statusEl.textContent = 'অডিও যুক্ত হয়েছে: ' + customFile.name;
+    }
+  });
+
+  function pickSoundMode(pageIdx) {
+    const selected = modeEl.value;
+    if (selected !== 'random') return selected;
+    const pool = ['water', 'wind', 'birds', 'all'];
+    // Random per page while avoiding repeating the immediate previous sound when possible
+    return pool[(Math.floor(Math.random() * pool.length) + pageIdx) % pool.length];
+  }
+
+  function startAudio(dest, mode) {
+    const vol = (parseInt(volEl.value, 10) || 45) / 100;
+    if (mode === 'silent' || vol <= 0) return () => {};
+
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+
+    const master = audioCtx.createGain();
+    master.gain.value = vol;
+    master.connect(dest);
+    const stops = [];
+
+    if (mode === 'custom' && customFile) {
+      const el = new Audio(URL.createObjectURL(customFile));
+      el.loop = true;
+      audioCtx.createMediaElementSource(el).connect(master);
+      el.play().catch(() => {});
+      stops.push(() => { el.pause(); el.currentTime = 0; });
+      return () => stops.forEach(fn => fn());
+    }
+
+    const bufSize = audioCtx.sampleRate * 3;
+    const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < bufSize; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + w * 0.029;
+      b1 = 0.985 * b1 + w * 0.032;
+      b2 = 0.950 * b2 + w * 0.048;
+      data[i] = (b0 + b1 + b2 + w * 0.04) * 1.6;
+    }
+
+    if (mode === 'water' || mode === 'all') {
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      const f = audioCtx.createBiquadFilter();
+      f.type = 'bandpass'; f.frequency.value = 650; f.Q.value = 0.9;
+      const g = audioCtx.createGain(); g.gain.value = 0.45;
+      src.connect(f).connect(g).connect(master);
+      src.start();
+      stops.push(() => { try { src.stop(); } catch (_) {} });
+    }
+
+    if (mode === 'wind' || mode === 'all') {
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      const f = audioCtx.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = 280;
+      const g = audioCtx.createGain(); g.gain.value = 0.35;
+      src.connect(f).connect(g).connect(master);
+      src.start();
+      stops.push(() => { try { src.stop(); } catch (_) {} });
+    }
+
+    if (mode === 'birds' || mode === 'all') {
+      const iv = setInterval(() => {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        const base = 2400 + Math.random() * 1400;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(base, now);
+        osc.frequency.exponentialRampToValueAtTime(base * 1.25, now + 0.08);
+        osc.frequency.exponentialRampToValueAtTime(base * 0.9, now + 0.16);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.08, now + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+        osc.connect(g).connect(master);
+        osc.start(now); osc.stop(now + 0.24);
+      }, 1900 + Math.random() * 1200);
+      stops.push(() => clearInterval(iv));
+    }
+
+    return () => stops.forEach(fn => fn());
+  }
+
+  function recordSingleCanvas(targetCanvas, pageNumber, totalPages) {
+    return new Promise((resolve) => {
+      const dur = parseInt(durEl.value, 10) || 12;
+      const chosenMode = pickSoundMode(pageNumber - 1);
+      const soundLabel = soundNames[chosenMode] || chosenMode;
+
+      const off = document.createElement('canvas');
+      off.width = targetCanvas.width;
+      off.height = targetCanvas.height;
+      const octx = off.getContext('2d');
+      octx.drawImage(targetCanvas, 0, 0);
+
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const dest = audioCtx.createMediaStreamDestination();
+      const stopAudio = startAudio(dest, chosenMode);
+
+      const stream = new MediaStream([
+        ...off.captureStream(30).getVideoTracks(),
+        ...dest.stream.getAudioTracks()
+      ]);
+
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+        ? 'video/webm;codecs=vp9,opus'
+        : 'video/webm';
+
+      const recorder = new MediaRecorder(stream, { mimeType: mime });
+      const chunks = [];
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = () => {
+        stopAudio();
+        const blob = new Blob(chunks, { type: mime });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `studypulse-reel-page-${pageNumber}-${chosenMode}-${dur}s.webm`;
+        a.click();
+        resolve();
+      };
+
+      recorder.start();
+      const start = performance.now();
+      const timer = setInterval(() => {
+        const elapsed = (performance.now() - start) / 1000;
+        octx.drawImage(targetCanvas, 0, 0);
+        statusEl.textContent = `পেজ ${pageNumber}/${totalPages} রেকর্ড হচ্ছে (${soundLabel}) — ${Math.min(dur, Math.floor(elapsed))}/${dur} সে.`;
+        if (elapsed >= dur) {
+          clearInterval(timer);
+          recorder.stop();
+        }
+      }, 250);
+    });
+  }
+
+  function getAllCanvases() {
+    // Picks all rendered page canvases if your tool shows multiple pages at once,
+    // or falls back to the single visible canvas.
+    return Array.from(document.querySelectorAll('canvas')).filter(c => c.width >= 300 && c.height >= 300);
+  }
+
+  btnOne.addEventListener('click', async () => {
+    const canvases = getAllCanvases();
+    if (!canvases.length) {
+      statusEl.textContent = 'আগে “প্রিভিউ তৈরি করুন” বাটনে ক্লিক করুন!';
+      return;
+    }
+    btnOne.disabled = true;
+    btnAll.disabled = true;
+    await recordSingleCanvas(canvases[0], 1, 1);
+    btnOne.disabled = false;
+    btnAll.disabled = false;
+    statusEl.textContent = 'সম্পন্ন! পেজটি রিলস হিসেবে ডাউনলোড হয়েছে।';
+  });
+
+  btnAll.addEventListener('click', async () => {
+    const canvases = getAllCanvases();
+    if (!canvases.length) {
+      statusEl.textContent = 'আগে “প্রিভিউ তৈরি করুন” বাটনে ক্লিক করুন!';
+      return;
+    }
+    btnOne.disabled = true;
+    btnAll.disabled = true;
+
+    for (let i = 0; i < canvases.length; i++) {
+      await recordSingleCanvas(canvases[i], i + 1, canvases.length);
+      // Short pause so Chrome doesn't block consecutive downloads
+      await new Promise(r => setTimeout(r, 600));
+    }
+
+    btnOne.disabled = false;
+    btnAll.disabled = false;
+    statusEl.textContent = `সম্পন্ন! মোট ${canvases.length}টি রিলস আলাদা রেন্ডম সাউন্ডসহ ডাউনলোড হয়েছে।`;
+  });
+})();
+</script>
+<!-- === End Add-on === -->
 
 </body></html>
