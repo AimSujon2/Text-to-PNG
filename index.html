@@ -267,6 +267,34 @@ canvas{width:100%;height:auto;max-width:440px;background:white;box-shadow:0 4px 
 <div id="sPreview" style="background:#e9edf6;border-radius:12px;padding:10px;display:flex;justify-content:center;align-items:flex-start;min-height:320px"></div>
 <div class="actions"><button class="primary" id="sDownloadBtn" disabled>এই PNG ডাউনলোড</button><button class="dark" id="sDownloadAllBtn" disabled>সব PNG ডাউনলোড</button><button class="dark" id="sZipBtn" disabled>সব একসাথে ZIP</button><button id="sOpenBtn" disabled>নতুন ট্যাবে খুলুন</button></div>
 <div class="actions" id="sDl"></div>
+<div style="margin-top:16px;padding:14px;border:1px solid #d6ddf0;border-radius:12px;background:#f8fafc;">
+  <strong style="display:block;color:var(--navy);margin-bottom:8px;font-size:15px;">🎬 স্থির ইমেজ → ১১–১৩ সেকেন্ডের রিলস (রেন্ডম প্রাকৃতিক সাউন্ড)</strong>
+  <div class="row" style="margin-bottom:8px;">
+    <div><label for="srSoundMode">সাউন্ড মোড (ইসলামসম্মত / মিউজিক নয়)</label><select id="srSoundMode">
+      <option value="random" selected>রেন্ডম (প্রতি পেজে আলাদা প্রাকৃতিক সাউন্ড)</option>
+      <option value="all">সব প্রাকৃতিক শব্দ একসাথে</option>
+      <option value="water">পানির স্রোত ও ঝর্ণার শব্দ</option>
+      <option value="wind">বাতাসের শনশন শব্দ</option>
+      <option value="birds">ভোরের পাখির ডাক</option>
+      <option value="custom">নিজের অডিও (হাদিস / ভয়েসওভার)</option>
+      <option value="silent">নীরব (কোনো সাউন্ড নয়)</option>
+    </select></div>
+    <div style="flex:0 0 130px;min-width:110px;"><label for="srDuration">সময় (সেকেন্ড)</label><select id="srDuration">
+      <option value="11">১১ সেকেন্ড</option>
+      <option value="12" selected>১২ সেকেন্ড</option>
+      <option value="13">১৩ সেকেন্ড</option>
+    </select></div>
+  </div>
+  <div class="row" style="margin-bottom:10px;align-items:center;">
+    <div><label for="srVol">ভলিউম: <span id="srVolLabel">45%</span></label><input id="srVol" type="range" min="0" max="100" value="45" style="width:100%;"></div>
+    <div><label for="srAudioFile">নিজের অডিও (ঐচ্ছিক)</label><input id="srAudioFile" type="file" accept="audio/*" style="width:100%;font-size:12px;"></div>
+  </div>
+  <div class="actions" style="margin-top:8px;">
+    <button type="button" class="primary" id="srDlOneBtn" disabled>● এই পেজ রিলস ডাউনলোড</button>
+    <button type="button" class="dark" id="srDlAllBtn" disabled style="background:#dc2626;">▶ সব পেজ রিলস ডাউনলোড (আলাদা আলাদা)</button>
+  </div>
+  <div id="srStatus" style="margin-top:8px;font-size:13px;font-weight:600;color:var(--blue);"></div>
+</div>
 </section>
 </main>
 </div>
@@ -793,7 +821,7 @@ $('cOpenBtn').onclick=()=>{
  setTimeout(()=>URL.revokeObjectURL(url),120000);
 };
 /* ===== লিখিত ও শর্টকাট সমাধান মোড (১০৮০×১৯২০) ===== */
-let solveBlobs=[],solveIndex=0,solveUrl=null;
+let solveBlobs=[],solveCanvases=[],solveIndex=0,solveUrl=null;
 const solveSample=`প্রশ্ন:
 ক ও খ একত্রে একটি কাজ ১২ দিনে করতে পারে। ক একা কাজটি ২০ দিনে করতে পারলে, খ একা ঐ কাজটি কত দিনে করতে পারবে?
 
@@ -1020,7 +1048,7 @@ async function drawSolvePage(item,logoImg,opt){
 }
 
 function solveName(i){return buildFileName(cleanPrefix($('sPrefix').value,'StudyPulse-Solve'),i,'png');}
-function setSolveButtons(on){['sDownloadBtn','sDownloadAllBtn','sZipBtn','sOpenBtn'].forEach(id=>$(id).disabled=!on);if(!on)$('sDl').innerHTML='';}
+function setSolveButtons(on){['sDownloadBtn','sDownloadAllBtn','sZipBtn','sOpenBtn','srDlOneBtn','srDlAllBtn'].forEach(id=>{if($(id))$(id).disabled=!on;});if(!on)$('sDl').innerHTML='';}
 function showSolve(){
  const box=$('sPreview');box.innerHTML='';
  if(solveUrl){URL.revokeObjectURL(solveUrl);solveUrl=null;}
@@ -1305,4 +1333,141 @@ $('tabSolve').onclick=()=>setMode('solve');
 })();
 </script>
 
+<script>
+/* ===== StudyPulse Solve-Tab Reel Studio (Static Image + Random Nature Audio) ===== */
+(function(){
+ const SR_KEY='studypulse_solve_reel_presets_v1';
+ const modeEl=$('srSoundMode'), durEl=$('srDuration'), volEl=$('srVol'), volLabel=$('srVolLabel');
+ const fileEl=$('srAudioFile'), btnOne=$('srDlOneBtn'), btnAll=$('srDlAllBtn'), statusEl=$('srStatus');
+ let audioCtx=null, customFile=null;
+ const SOUND_NAMES={water:'পানির স্রোত',wind:'বাতাসের শব্দ',birds:'পাখির ডাক',all:'সব প্রাকৃতিক শব্দ',custom:'কাস্টম অডিও',silent:'নীরব'};
+
+ function saveSolvePresets(){
+  try{
+   localStorage.setItem(SR_KEY, JSON.stringify({
+    srSoundMode:modeEl.value, srDuration:durEl.value, srVol:volEl.value
+   }));
+  }catch(_){}
+ }
+ function loadSolvePresets(){
+  try{
+   const raw=localStorage.getItem(SR_KEY); if(!raw)return;
+   const d=JSON.parse(raw);
+   if(d.srSoundMode)modeEl.value=d.srSoundMode;
+   if(d.srDuration)durEl.value=d.srDuration;
+   if(d.srVol!==undefined){volEl.value=d.srVol;volLabel.textContent=d.srVol+'%';}
+  }catch(_){}
+ }
+ loadSolvePresets();
+ ['srSoundMode','srDuration'].forEach(id=>{if($(id))$(id).addEventListener('change', saveSolvePresets);});
+ if(volEl)volEl.addEventListener('input', ()=>{volLabel.textContent=volEl.value+'%';saveSolvePresets();});
+ if(fileEl)fileEl.addEventListener('change', e=>{
+  if(e.target.files[0]){customFile=e.target.files[0];modeEl.value='custom';saveSolvePresets();statusEl.textContent='অডিও যুক্ত হয়েছে: '+customFile.name;}
+ });
+
+ function pickMode(idx){
+  const m=modeEl.value;
+  if(m!=='random')return m;
+  const pool=['water','wind','birds','all'];
+  return pool[(Math.floor(Math.random()*pool.length)+idx)%pool.length];
+ }
+ function startNature(dest, mode){
+  const vol=(parseInt(volEl.value,10)||45)/100;
+  if(mode==='silent'||vol<=0)return()=>{};
+  if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  const master=audioCtx.createGain();master.gain.value=vol;master.connect(dest);
+  const stops=[];
+  if(mode==='custom'&&customFile){
+   const el=new Audio(URL.createObjectURL(customFile));el.loop=true;
+   audioCtx.createMediaElementSource(el).connect(master);el.play().catch(()=>{});
+   stops.push(()=>{el.pause();el.currentTime=0;});
+   return()=>stops.forEach(fn=>fn());
+  }
+  const sz=audioCtx.sampleRate*3, buf=audioCtx.createBuffer(1,sz,audioCtx.sampleRate), dt=buf.getChannelData(0);
+  let b0=0,b1=0,b2=0;
+  for(let i=0;i<sz;i++){const w=Math.random()*2-1;b0=0.997*b0+w*0.029;b1=0.985*b1+w*0.032;b2=0.950*b2+w*0.048;dt[i]=(b0+b1+b2+w*0.04)*1.6;}
+  if(mode==='water'||mode==='all'){
+   const s=audioCtx.createBufferSource();s.buffer=buf;s.loop=true;
+   const f=audioCtx.createBiquadFilter();f.type='bandpass';f.frequency.value=650;f.Q.value=0.9;
+   const g=audioCtx.createGain();g.gain.value=0.45;s.connect(f).connect(g).connect(master);s.start();
+   stops.push(()=>{try{s.stop();}catch(_){}});
+  }
+  if(mode==='wind'||mode==='all'){
+   const s=audioCtx.createBufferSource();s.buffer=buf;s.loop=true;
+   const f=audioCtx.createBiquadFilter();f.type='lowpass';f.frequency.value=280;
+   const g=audioCtx.createGain();g.gain.value=0.35;s.connect(f).connect(g).connect(master);s.start();
+   stops.push(()=>{try{s.stop();}catch(_){}});
+  }
+  if(mode==='birds'||mode==='all'){
+   const iv=setInterval(()=>{
+    const now=audioCtx.currentTime, osc=audioCtx.createOscillator(), g=audioCtx.createGain(), base=2400+Math.random()*1400;
+    osc.type='sine';osc.frequency.setValueAtTime(base,now);osc.frequency.exponentialRampToValueAtTime(base*1.25,now+0.08);osc.frequency.exponentialRampToValueAtTime(base*0.9,now+0.16);
+    g.gain.setValueAtTime(0.0001,now);g.gain.linearRampToValueAtTime(0.08,now+0.03);g.gain.exponentialRampToValueAtTime(0.0001,now+0.22);
+    osc.connect(g).connect(master);osc.start(now);osc.stop(now+0.24);
+   },1900+Math.random()*1200);
+   stops.push(()=>clearInterval(iv));
+  }
+  return()=>stops.forEach(fn=>fn());
+ }
+ function bestMime(){
+  return ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']
+   .find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||'video/webm';
+ }
+ function blobToImage(blob){
+  return new Promise((res,rej)=>{
+   const url=URL.createObjectURL(blob), im=new Image();
+   im.onload=()=>{URL.revokeObjectURL(url);res(im);};
+   im.onerror=e=>{URL.revokeObjectURL(url);rej(e);};
+   im.src=url;
+  });
+ }
+ async function recordSolveBlob(blob, idx, total){
+  const img=await blobToImage(blob);
+  return new Promise(resolve=>{
+   const dur=parseInt(durEl.value,10)||12, mode=pickMode(idx), label=SOUND_NAMES[mode]||mode;
+   const off=document.createElement('canvas');off.width=1080;off.height=1920;
+   const octx=off.getContext('2d');octx.drawImage(img,0,0,1080,1920);
+   if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+   const dest=audioCtx.createMediaStreamDestination(), stopA=startNature(dest,mode);
+   const stream=new MediaStream([...off.captureStream(30).getVideoTracks(),...dest.stream.getAudioTracks()]);
+   const mime=bestMime(), ext=mime.includes('mp4')?'mp4':'webm';
+   const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4500000}), chunks=[];
+   rec.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data);};
+   rec.onstop=()=>{
+    stopA();
+    const pref=cleanPrefix($('sPrefix').value,'StudyPulse-Solve');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:mime}));
+    a.download=`${pref}-${String(idx+1).padStart(2,'0')}-${mode}-${dur}s.${ext}`;a.click();
+    resolve();
+   };
+   rec.start(100);
+   const t0=performance.now();
+   const iv=setInterval(()=>{
+    const el=(performance.now()-t0)/1000;
+    octx.drawImage(img,0,0,1080,1920);
+    statusEl.textContent=`পেজ ${toBn(idx+1)}/${toBn(total)} রেকর্ড হচ্ছে (${label}) — ${Math.min(dur,Math.floor(el))}/${dur} সে.`;
+    if(el>=dur){clearInterval(iv);rec.stop();}
+   },250);
+  });
+ }
+ if(btnOne)btnOne.addEventListener('click', async()=>{
+  if(!solveBlobs.length)return;
+  btnOne.disabled=btnAll.disabled=true;
+  await recordSolveBlob(solveBlobs[solveIndex], solveIndex, solveBlobs.length);
+  btnOne.disabled=btnAll.disabled=false;
+  statusEl.textContent=`সম্পন্ন! পেজ ${toBn(solveIndex+1)}-এর রিলস ডাউনলোড হয়েছে।`;
+ });
+ if(btnAll)btnAll.addEventListener('click', async()=>{
+  if(!solveBlobs.length)return;
+  btnOne.disabled=btnAll.disabled=true;
+  for(let i=0;i<solveBlobs.length;i++){
+   await recordSolveBlob(solveBlobs[i], i, solveBlobs.length);
+   await new Promise(r=>setTimeout(r,600));
+  }
+  btnOne.disabled=btnAll.disabled=false;
+  statusEl.textContent=`সম্পন্ন! মোট ${toBn(solveBlobs.length)}টি রিলস রেন্ডম প্রাকৃতিক সাউন্ডসহ আলাদা আলাদাভাবে ডাউনলোড হয়েছে।`;
+ });
+})();
+</script>
 </body></html>
