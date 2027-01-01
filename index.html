@@ -94,10 +94,11 @@ canvas{width:100%;height:auto;max-width:440px;background:white;box-shadow:0 4px 
   <div class="row" style="margin-bottom:8px;">
     <div><label for="rSoundMode">সাউন্ড মোড (ইসলামসম্মত / মিউজিক নয়)</label><select id="rSoundMode">
       <option value="random" selected>রেন্ডম (প্রতি পেজে আলাদা প্রাকৃতিক সাউন্ড)</option>
-      <option value="all">সব প্রাকৃতিক শব্দ একসাথে</option>
-      <option value="water">পানির স্রোত ও ঝর্ণার শব্দ</option>
-      <option value="wind">বাতাসের শনশন শব্দ</option>
+      <option value="water">পানির স্রোত ও ঝর্ণা</option>
+      <option value="rain">নরম বৃষ্টির শব্দ</option>
       <option value="birds">ভোরের পাখির ডাক</option>
+      <option value="crickets">রাতের ঝিঁঝি পোকা ও প্রকৃতি</option>
+      <option value="waves">সমুদ্রের ঢেউ</option>
       <option value="custom">নিজের অডিও (হাদিস / ভয়েসওভার)</option>
       <option value="silent">নীরব (কোনো সাউন্ড নয়)</option>
     </select></div>
@@ -272,10 +273,11 @@ canvas{width:100%;height:auto;max-width:440px;background:white;box-shadow:0 4px 
   <div class="row" style="margin-bottom:8px;">
     <div><label for="srSoundMode">সাউন্ড মোড (ইসলামসম্মত / মিউজিক নয়)</label><select id="srSoundMode">
       <option value="random" selected>রেন্ডম (প্রতি পেজে আলাদা প্রাকৃতিক সাউন্ড)</option>
-      <option value="all">সব প্রাকৃতিক শব্দ একসাথে</option>
-      <option value="water">পানির স্রোত ও ঝর্ণার শব্দ</option>
-      <option value="wind">বাতাসের শনশন শব্দ</option>
+      <option value="water">পানির স্রোত ও ঝর্ণা</option>
+      <option value="rain">নরম বৃষ্টির শব্দ</option>
       <option value="birds">ভোরের পাখির ডাক</option>
+      <option value="crickets">রাতের ঝিঁঝি পোকা ও প্রকৃতি</option>
+      <option value="waves">সমুদ্রের ঢেউ</option>
       <option value="custom">নিজের অডিও (হাদিস / ভয়েসওভার)</option>
       <option value="silent">নীরব (কোনো সাউন্ড নয়)</option>
     </select></div>
@@ -1194,7 +1196,7 @@ $('tabSolve').onclick=()=>setMode('solve');
  const fileEl=$('rAudioFile'), btnOne=$('rDlOneBtn'), btnAll=$('rDlAllBtn'), statusEl=$('rStatus');
  const cleanBtn=$('pCleanBtn');
  let audioCtx=null, customFile=null;
- const SOUND_NAMES={water:'পানির স্রোত',wind:'বাতাসের শব্দ',birds:'পাখির ডাক',all:'সব প্রাকৃতিক শব্দ',custom:'কাস্টম অডিও',silent:'নীরব'};
+ const SOUND_NAMES={water:'পানির স্রোত ও ঝর্ণা',rain:'নরম বৃষ্টির শব্দ',birds:'ভোরের পাখির ডাক',crickets:'রাতের ঝিঁঝি পোকা',waves:'সমুদ্রের ঢেউ',custom:'কাস্টম অডিও',silent:'নীরব'};
 
  function savePagePresets(){
   try{
@@ -1239,7 +1241,7 @@ $('tabSolve').onclick=()=>setMode('solve');
  function pickMode(idx){
   const m=modeEl.value;
   if(m!=='random')return m;
-  const pool=['water','wind','birds','all'];
+  const pool=['water','rain','birds','crickets','waves'];
   return pool[(Math.floor(Math.random()*pool.length)+idx)%pool.length];
  }
  function startNature(dest, mode){
@@ -1255,29 +1257,58 @@ $('tabSolve').onclick=()=>setMode('solve');
    stops.push(()=>{el.pause();el.currentTime=0;});
    return()=>stops.forEach(fn=>fn());
   }
-  const sz=audioCtx.sampleRate*3, buf=audioCtx.createBuffer(1,sz,audioCtx.sampleRate), dt=buf.getChannelData(0);
+  const sr=audioCtx.sampleRate, sz=sr*4, buf=audioCtx.createBuffer(1,sz,sr), dt=buf.getChannelData(0);
   let b0=0,b1=0,b2=0;
-  for(let i=0;i<sz;i++){const w=Math.random()*2-1;b0=0.997*b0+w*0.029;b1=0.985*b1+w*0.032;b2=0.950*b2+w*0.048;dt[i]=(b0+b1+b2+w*0.04)*1.6;}
-  if(mode==='water'||mode==='all'){
+  for(let i=0;i<sz;i++){const w=Math.random()*2-1;b0=0.997*b0+w*0.029;b1=0.985*b1+w*0.032;b2=0.950*b2+w*0.048;dt[i]=(b0+b1+b2+w*0.04)*1.5;}
+  if(mode==='water'){
    const s=audioCtx.createBufferSource();s.buffer=buf;s.loop=true;
-   const f=audioCtx.createBiquadFilter();f.type='bandpass';f.frequency.value=650;f.Q.value=0.9;
-   const g=audioCtx.createGain();g.gain.value=0.45;s.connect(f).connect(g).connect(master);s.start();
-   stops.push(()=>{try{s.stop();}catch(_){}});
+   const f=audioCtx.createBiquadFilter();f.type='bandpass';f.frequency.value=680;f.Q.value=0.85;
+   const lfo=audioCtx.createOscillator(), lg=audioCtx.createGain();lfo.frequency.value=0.35;lg.gain.value=120;lfo.connect(lg).connect(f.frequency);lfo.start();
+   const g=audioCtx.createGain();g.gain.value=0.42;s.connect(f).connect(g).connect(master);s.start();
+   stops.push(()=>{try{s.stop();lfo.stop();}catch(_){}});
   }
-  if(mode==='wind'||mode==='all'){
+  if(mode==='rain'){
    const s=audioCtx.createBufferSource();s.buffer=buf;s.loop=true;
-   const f=audioCtx.createBiquadFilter();f.type='lowpass';f.frequency.value=280;
-   const g=audioCtx.createGain();g.gain.value=0.35;s.connect(f).connect(g).connect(master);s.start();
-   stops.push(()=>{try{s.stop();}catch(_){}});
-  }
-  if(mode==='birds'||mode==='all'){
+   const hp=audioCtx.createBiquadFilter();hp.type='highpass';hp.frequency.value=950;
+   const lp=audioCtx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3800;
+   const g=audioCtx.createGain();g.gain.value=0.32;s.connect(hp).connect(lp).connect(g).connect(master);s.start();
    const iv=setInterval(()=>{
-    const now=audioCtx.currentTime, osc=audioCtx.createOscillator(), g=audioCtx.createGain(), base=2400+Math.random()*1400;
-    osc.type='sine';osc.frequency.setValueAtTime(base,now);osc.frequency.exponentialRampToValueAtTime(base*1.25,now+0.08);osc.frequency.exponentialRampToValueAtTime(base*0.9,now+0.16);
-    g.gain.setValueAtTime(0.0001,now);g.gain.linearRampToValueAtTime(0.08,now+0.03);g.gain.exponentialRampToValueAtTime(0.0001,now+0.22);
-    osc.connect(g).connect(master);osc.start(now);osc.stop(now+0.24);
-   },1900+Math.random()*1200);
+    const now=audioCtx.currentTime, o=audioCtx.createOscillator(), dg=audioCtx.createGain(), fr=1200+Math.random()*1600;
+    o.type='sine';o.frequency.setValueAtTime(fr,now);o.frequency.exponentialRampToValueAtTime(fr*0.55,now+0.045);
+    dg.gain.setValueAtTime(0.0001,now);dg.gain.linearRampToValueAtTime(0.025,now+0.008);dg.gain.exponentialRampToValueAtTime(0.0001,now+0.055);
+    o.connect(dg).connect(master);o.start(now);o.stop(now+0.06);
+   },260+Math.random()*280);
+   stops.push(()=>{clearInterval(iv);try{s.stop();}catch(_){}});
+  }
+  if(mode==='birds'){
+   const iv=setInterval(()=>{
+    const now=audioCtx.currentTime, osc=audioCtx.createOscillator(), g=audioCtx.createGain(), base=2200+Math.random()*1300;
+    osc.type='sine';osc.frequency.setValueAtTime(base,now);osc.frequency.exponentialRampToValueAtTime(base*1.22,now+0.09);osc.frequency.exponentialRampToValueAtTime(base*0.92,now+0.19);
+    g.gain.setValueAtTime(0.0001,now);g.gain.linearRampToValueAtTime(0.055,now+0.04);g.gain.exponentialRampToValueAtTime(0.0001,now+0.25);
+    osc.connect(g).connect(master);osc.start(now);osc.stop(now+0.27);
+   },2400+Math.random()*1600);
    stops.push(()=>clearInterval(iv));
+  }
+  if(mode==='crickets'){
+   const iv=setInterval(()=>{
+    const now=audioCtx.currentTime, fr=4100+Math.random()*450;
+    for(let k=0;k<3;k++){
+     const t=now+k*0.075, o=audioCtx.createOscillator(), cg=audioCtx.createGain();
+     o.type='sine';o.frequency.value=fr;
+     cg.gain.setValueAtTime(0.0001,t);cg.gain.linearRampToValueAtTime(0.032,t+0.015);cg.gain.exponentialRampToValueAtTime(0.0001,t+0.058);
+     o.connect(cg).connect(master);o.start(t);o.stop(t+0.062);
+    }
+   },950+Math.random()*450);
+   stops.push(()=>clearInterval(iv));
+  }
+  if(mode==='waves'){
+   const s=audioCtx.createBufferSource();s.buffer=buf;s.loop=true;
+   const lp=audioCtx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=420;
+   const g=audioCtx.createGain();g.gain.value=0.22;
+   const lfo=audioCtx.createOscillator(), lg=audioCtx.createGain();lfo.frequency.value=0.14;lg.gain.value=0.18;lfo.connect(lg).connect(g.gain);lfo.start();
+   const lf2=audioCtx.createOscillator(), lg2=audioCtx.createGain();lf2.frequency.value=0.14;lg2.gain.value=220;lf2.connect(lg2).connect(lp.frequency);lf2.start();
+   s.connect(lp).connect(g).connect(master);s.start();
+   stops.push(()=>{try{s.stop();lfo.stop();lf2.stop();}catch(_){}});
   }
   return()=>stops.forEach(fn=>fn());
  }
@@ -1340,7 +1371,7 @@ $('tabSolve').onclick=()=>setMode('solve');
  const modeEl=$('srSoundMode'), durEl=$('srDuration'), volEl=$('srVol'), volLabel=$('srVolLabel');
  const fileEl=$('srAudioFile'), btnOne=$('srDlOneBtn'), btnAll=$('srDlAllBtn'), statusEl=$('srStatus');
  let audioCtx=null, customFile=null;
- const SOUND_NAMES={water:'পানির স্রোত',wind:'বাতাসের শব্দ',birds:'পাখির ডাক',all:'সব প্রাকৃতিক শব্দ',custom:'কাস্টম অডিও',silent:'নীরব'};
+ const SOUND_NAMES={water:'পানির স্রোত ও ঝর্ণা',rain:'নরম বৃষ্টির শব্দ',birds:'ভোরের পাখির ডাক',crickets:'রাতের ঝিঁঝি পোকা',waves:'সমুদ্রের ঢেউ',custom:'কাস্টম অডিও',silent:'নীরব'};
 
  function saveSolvePresets(){
   try{
@@ -1368,7 +1399,7 @@ $('tabSolve').onclick=()=>setMode('solve');
  function pickMode(idx){
   const m=modeEl.value;
   if(m!=='random')return m;
-  const pool=['water','wind','birds','all'];
+  const pool=['water','rain','birds','crickets','waves'];
   return pool[(Math.floor(Math.random()*pool.length)+idx)%pool.length];
  }
  function startNature(dest, mode){
@@ -1384,29 +1415,58 @@ $('tabSolve').onclick=()=>setMode('solve');
    stops.push(()=>{el.pause();el.currentTime=0;});
    return()=>stops.forEach(fn=>fn());
   }
-  const sz=audioCtx.sampleRate*3, buf=audioCtx.createBuffer(1,sz,audioCtx.sampleRate), dt=buf.getChannelData(0);
+  const sr=audioCtx.sampleRate, sz=sr*4, buf=audioCtx.createBuffer(1,sz,sr), dt=buf.getChannelData(0);
   let b0=0,b1=0,b2=0;
-  for(let i=0;i<sz;i++){const w=Math.random()*2-1;b0=0.997*b0+w*0.029;b1=0.985*b1+w*0.032;b2=0.950*b2+w*0.048;dt[i]=(b0+b1+b2+w*0.04)*1.6;}
-  if(mode==='water'||mode==='all'){
+  for(let i=0;i<sz;i++){const w=Math.random()*2-1;b0=0.997*b0+w*0.029;b1=0.985*b1+w*0.032;b2=0.950*b2+w*0.048;dt[i]=(b0+b1+b2+w*0.04)*1.5;}
+  if(mode==='water'){
    const s=audioCtx.createBufferSource();s.buffer=buf;s.loop=true;
-   const f=audioCtx.createBiquadFilter();f.type='bandpass';f.frequency.value=650;f.Q.value=0.9;
-   const g=audioCtx.createGain();g.gain.value=0.45;s.connect(f).connect(g).connect(master);s.start();
-   stops.push(()=>{try{s.stop();}catch(_){}});
+   const f=audioCtx.createBiquadFilter();f.type='bandpass';f.frequency.value=680;f.Q.value=0.85;
+   const lfo=audioCtx.createOscillator(), lg=audioCtx.createGain();lfo.frequency.value=0.35;lg.gain.value=120;lfo.connect(lg).connect(f.frequency);lfo.start();
+   const g=audioCtx.createGain();g.gain.value=0.42;s.connect(f).connect(g).connect(master);s.start();
+   stops.push(()=>{try{s.stop();lfo.stop();}catch(_){}});
   }
-  if(mode==='wind'||mode==='all'){
+  if(mode==='rain'){
    const s=audioCtx.createBufferSource();s.buffer=buf;s.loop=true;
-   const f=audioCtx.createBiquadFilter();f.type='lowpass';f.frequency.value=280;
-   const g=audioCtx.createGain();g.gain.value=0.35;s.connect(f).connect(g).connect(master);s.start();
-   stops.push(()=>{try{s.stop();}catch(_){}});
-  }
-  if(mode==='birds'||mode==='all'){
+   const hp=audioCtx.createBiquadFilter();hp.type='highpass';hp.frequency.value=950;
+   const lp=audioCtx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3800;
+   const g=audioCtx.createGain();g.gain.value=0.32;s.connect(hp).connect(lp).connect(g).connect(master);s.start();
    const iv=setInterval(()=>{
-    const now=audioCtx.currentTime, osc=audioCtx.createOscillator(), g=audioCtx.createGain(), base=2400+Math.random()*1400;
-    osc.type='sine';osc.frequency.setValueAtTime(base,now);osc.frequency.exponentialRampToValueAtTime(base*1.25,now+0.08);osc.frequency.exponentialRampToValueAtTime(base*0.9,now+0.16);
-    g.gain.setValueAtTime(0.0001,now);g.gain.linearRampToValueAtTime(0.08,now+0.03);g.gain.exponentialRampToValueAtTime(0.0001,now+0.22);
-    osc.connect(g).connect(master);osc.start(now);osc.stop(now+0.24);
-   },1900+Math.random()*1200);
+    const now=audioCtx.currentTime, o=audioCtx.createOscillator(), dg=audioCtx.createGain(), fr=1200+Math.random()*1600;
+    o.type='sine';o.frequency.setValueAtTime(fr,now);o.frequency.exponentialRampToValueAtTime(fr*0.55,now+0.045);
+    dg.gain.setValueAtTime(0.0001,now);dg.gain.linearRampToValueAtTime(0.025,now+0.008);dg.gain.exponentialRampToValueAtTime(0.0001,now+0.055);
+    o.connect(dg).connect(master);o.start(now);o.stop(now+0.06);
+   },260+Math.random()*280);
+   stops.push(()=>{clearInterval(iv);try{s.stop();}catch(_){}});
+  }
+  if(mode==='birds'){
+   const iv=setInterval(()=>{
+    const now=audioCtx.currentTime, osc=audioCtx.createOscillator(), g=audioCtx.createGain(), base=2200+Math.random()*1300;
+    osc.type='sine';osc.frequency.setValueAtTime(base,now);osc.frequency.exponentialRampToValueAtTime(base*1.22,now+0.09);osc.frequency.exponentialRampToValueAtTime(base*0.92,now+0.19);
+    g.gain.setValueAtTime(0.0001,now);g.gain.linearRampToValueAtTime(0.055,now+0.04);g.gain.exponentialRampToValueAtTime(0.0001,now+0.25);
+    osc.connect(g).connect(master);osc.start(now);osc.stop(now+0.27);
+   },2400+Math.random()*1600);
    stops.push(()=>clearInterval(iv));
+  }
+  if(mode==='crickets'){
+   const iv=setInterval(()=>{
+    const now=audioCtx.currentTime, fr=4100+Math.random()*450;
+    for(let k=0;k<3;k++){
+     const t=now+k*0.075, o=audioCtx.createOscillator(), cg=audioCtx.createGain();
+     o.type='sine';o.frequency.value=fr;
+     cg.gain.setValueAtTime(0.0001,t);cg.gain.linearRampToValueAtTime(0.032,t+0.015);cg.gain.exponentialRampToValueAtTime(0.0001,t+0.058);
+     o.connect(cg).connect(master);o.start(t);o.stop(t+0.062);
+    }
+   },950+Math.random()*450);
+   stops.push(()=>clearInterval(iv));
+  }
+  if(mode==='waves'){
+   const s=audioCtx.createBufferSource();s.buffer=buf;s.loop=true;
+   const lp=audioCtx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=420;
+   const g=audioCtx.createGain();g.gain.value=0.22;
+   const lfo=audioCtx.createOscillator(), lg=audioCtx.createGain();lfo.frequency.value=0.14;lg.gain.value=0.18;lfo.connect(lg).connect(g.gain);lfo.start();
+   const lf2=audioCtx.createOscillator(), lg2=audioCtx.createGain();lf2.frequency.value=0.14;lg2.gain.value=220;lf2.connect(lg2).connect(lp.frequency);lf2.start();
+   s.connect(lp).connect(g).connect(master);s.start();
+   stops.push(()=>{try{s.stop();lfo.stop();lf2.stop();}catch(_){}});
   }
   return()=>stops.forEach(fn=>fn());
  }
